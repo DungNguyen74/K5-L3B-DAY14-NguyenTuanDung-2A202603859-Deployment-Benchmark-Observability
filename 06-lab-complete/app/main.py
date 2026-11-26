@@ -183,6 +183,21 @@ class AskRequest(BaseModel):
     user_id: Optional[str] = Field(default=None, max_length=128)
 
 
+@app.get("/")
+def root():
+    """Root endpoint — thân thiện khi mở Public URL trực tiếp trên trình duyệt."""
+    return {
+        "service": "Production AI Agent",
+        "status": "ok",
+        "environment": settings.environment,
+        "endpoints": {
+            "health": "/health",
+            "ready": "/ready",
+            "ask": "POST /ask (requires X-API-Key)",
+        },
+    }
+
+
 @app.get("/health")
 def health():
     """Liveness probe — luôn trả 200 khi process còn sống, không phụ thuộc Redis."""
