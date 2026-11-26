@@ -153,8 +153,8 @@ Client ──:80/:443──▶│  nginx (nginx:alpine)        │  Reverse prox
 
 ### Exercise 3.1 / 3.2: Deploy Agent Part 6 (`06-lab-complete/`) lên Cloud
 
-- **Nền tảng chính:** `[TODO: Railway hoặc Render]`
-- **Public URL:** `[TODO: https://your-agent-url]`
+- **Nền tảng chính:** Render (Web Service `k5-day14-production-agent` + Render Key Value Redis `k5-day14-agent-redis`, region Singapore)
+- **Public URL:** https://k5-day14-production-agent-ff73.onrender.com
 - **Screenshots:** xem `screenshots/dashboard.png`, `screenshots/running.png`, `screenshots/test.png` và chi tiết trong [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ### So sánh `railway.toml` và `render.yaml`

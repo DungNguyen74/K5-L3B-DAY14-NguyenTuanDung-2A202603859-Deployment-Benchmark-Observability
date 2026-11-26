@@ -1,10 +1,10 @@
 # Deployment Information
 
 ## Public URL
-`[TODO: điền URL public sau khi deploy thư mục 06-lab-complete/ lên Railway hoặc Render, ví dụ https://your-agent.up.railway.app]`
+https://k5-day14-production-agent-ff73.onrender.com
 
 ## Platform
-Railway / Render (dùng `06-lab-complete/railway.toml` hoặc `06-lab-complete/render.yaml` với `Dockerfile` multi-stage)
+Render (Web Service `k5-day14-production-agent` + Render Key Value Redis `k5-day14-agent-redis`, region Singapore, Docker runtime từ `06-lab-complete/Dockerfile`)
 
 ## Test Commands
 
