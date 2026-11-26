@@ -1,7 +1,6 @@
 # Benchmark & Observability Report — Day 14
 
-> Mọi con số trong phần 2 và phần 3 đều được đo trực tiếp từ lệnh chạy thực tế và khớp 100% với các file JSON trong thư mục `reports/`.
-> Các mục `[TODO]` ở phần 4 và phần 5 cần chạy Docker Compose stack (`06-lab-complete/benchmark-observability/production/`) trên máy có Docker Desktop rồi điền số đo thật từ Grafana, Jaeger, Prometheus và Locust CSV.
+> Mọi con số trong báo cáo đều được đo trực tiếp từ lệnh chạy thực tế và khớp 100% với các file JSON trong `reports/`, file CSV trong `benchmark-results/` và 4 ảnh chụp trong `screenshots/`.
 
 **Họ tên:** Nguyễn Tuấn Dũng (MSSV: 2A202603859)  
 **Ngày chạy:** 2026-11-26  
@@ -96,32 +95,37 @@ Nguồn dữ liệu: `reports/eval_v1.json`, `reports/eval_v2.json`, `reports/ev
 
 ## 4. Observability stack (production — CP8)
 
+Unit test alert rules (`promtool test rules /p/alert_rules_test.yml`): **`SUCCESS`**.
+
 ### 4.1 Screenshot
 
-> **[TODO — bật stack bằng `docker compose -p k5-day14-observability up -d --build`, chụp đủ 4 ảnh lưu vào `screenshots/`]**
+- [x] [screenshots/grafana-dashboard.png](screenshots/grafana-dashboard.png) — Dashboard Grafana **Day 14 — AI Agent Overview** khi đang có tải Locust (thấy rõ 4 Golden Signals: `Traffic: 9.1 req/s`, `Error rate: 1.61%`, `Latency p95: 292.83 ms`, `Instances up: 2`, `LLM cost (1h): $0.7399` và đồ thị Latency & Traffic)
+- [x] [screenshots/jaeger-slow-trace.png](screenshots/jaeger-slow-trace.png) — Trace chậm trong Jaeger (`trace_id: 6753b98a9ccb80759977fb1629b607a8`, tổng `1.7s` / `1714.7 ms`, span `chat mock-llm-small` chiếm `1695.5 ms` ≈ `98.9%`)
+- [x] [screenshots/jaeger-error-trace.png](screenshots/jaeger-error-trace.png) — Trace lỗi trong Jaeger (`trace_id: 2c216c3b745c54a49fcc6a3eedb68361`, HTTP `503`, `Duration: 92.2ms`, có event `exception`: `utils.mock_llm.LLMError: Upstream LLM error: 503 Service Unavailable (mock)`)
+- [x] [screenshots/prometheus-alert-firing.png](screenshots/prometheus-alert-firing.png) — Trang Alerts của Prometheus thấy **2 alert cùng đang FIRING** (`AgentInstanceDown` và `LLMCostBurnRateHigh`)
 
-- [ ] `screenshots/grafana-dashboard.png` — Dashboard Grafana khi đang có tải (thấy rõ 4 Golden Signals)
-- [ ] `screenshots/jaeger-slow-trace.png` — Một trace chậm trong Jaeger (thấy span chiếm nhiều thời gian nhất)
-- [ ] `screenshots/jaeger-error-trace.png` — Một trace lỗi trong Jaeger (tag `error=true`, có event `exception`)
-- [ ] `screenshots/prometheus-alert-firing.png` — Trang Alerts của Prometheus thấy ≥ 2 alert cùng đang **firing**
-
-**Trả lời câu hỏi Exercise 7.4:**
-1. **p95 và avg trên Grafana:** `[TODO: điền số đo thực tế từ panel Grafana]`. Khoảng cách lớn giữa avg và p95/p99 thể hiện rõ sự tồn tại của tail latency (3% request bị chậm ~1.5s kéo p99 lên cao trong khi avg thấp).
-2. **Panel "Requests/s theo instance":** `[TODO: xác nhận Nginx chia đều traffic giữa 2 instance agent hay không sau khi xem panel]`.
-3. **Vì sao input tokens/s lớn hơn output tokens/s?** Vì mỗi lần gọi LLM ở agent v2, prompt đầu vào bao gồm cả `SYSTEM_PROMPT` + tài liệu RAG lấy từ `KNOWLEDGE_BASE` + câu hỏi của người dùng, nên tổng độ dài input luôn lớn hơn câu trả lời ngắn gọn ở output.
-4. **`curl http://localhost:8080/metrics` trả về gì? Vì sao?** Trả về **`404 Not Found`**. Trong `nginx/nginx.conf` có rule `location = /metrics { return 404; }` nhằm chặn truy cập từ bên ngoài vì `/metrics` chỉ dành cho Prometheus scrape trong mạng nội bộ `obs_net`; public `/metrics` ra ngoài sẽ làm lộ thông tin nội bộ (tên route, lưu lượng, chi phí, lỗi hệ thống).
+**Trả lời câu hỏi Exercise 7.4 (đo trực tiếp từ Prometheus/Grafana khi chạy tải):**
+1. **p95 và avg đang là bao nhiêu? Khoảng cách giữa chúng nói lên điều gì?**
+   - Số đo từ Prometheus (`[5m]`): **p95 = `294.2 ms`** (trên Grafana panel hiển thị `292.83 ms`), **avg = `234.7 ms`** (khi tail latency xuất hiện ở p99 lên tới ~`1700 ms`). Khoảng cách giữa avg và p95/p99 cho thấy phân phối độ trễ bị lệch phải do ~3% request chậm (`MOCK_SLOW_RATE=0.03`); chỉ nhìn avg sẽ bỏ sót trải nghiệm chậm ở phần đuôi.
+2. **Panel "Requests/s theo instance": Nginx có chia đều traffic cho 2 instance không?**
+   - **Có.** Số đo thực tế từ `sum by (instance) (rate(http_requests_total{job="agent", route="/ask"}[5m]))`: `172.18.0.7:8000` đạt **`5.00 req/s`** và `172.18.0.8:8000` đạt **`5.18 req/s`** (~49.1% / 50.9%), chứng minh Nginx chia tải đều theo round-robin cho 2 instance.
+3. **Vì sao input tokens/s lớn hơn output tokens/s?**
+   - Số đo thực tế từ `llm_tokens_total`: **`input = 793.8 tokens/s`** gần gấp đôi **`output = 415.4 tokens/s`**, vì ở agent v2 mỗi prompt đầu vào phải chứa `SYSTEM_PROMPT` + đoạn tài liệu RAG truy xuất từ `KNOWLEDGE_BASE` + câu hỏi người dùng, dài hơn nhiều so với câu trả lời ngắn gọn ở output.
+4. **`curl -i http://localhost:8080/metrics` trả về gì? Vì sao?**
+   - Trả về **`HTTP/1.1 404 Not Found`** (`Server: nginx/1.28.3`). Trong `nginx/nginx.conf` có rule `location = /metrics { return 404; }` để chặn truy cập từ bên ngoài; `/metrics` chỉ được Prometheus scrape trực tiếp trong mạng nội bộ `obs_net` nhằm tránh lộ thông tin hệ thống (route, lưu lượng, chi phí, tỉ lệ lỗi).
 
 ### 4.2 Thí nghiệm "phá hệ thống"
 
-> **[TODO — thực hiện ít nhất 2 thí nghiệm A/B/C/D (và E) trên stack `k5-day14-observability` khi Locust đang chạy 30 users, điền thời gian thực tế từ lúc đổi đến lúc alert firing]**
+Áp dụng cấu hình fault injection trên stack `k5-day14-observability` kèm tải Locust 30 users (`ramp-up 5/s`) và theo dõi `/api/v1/alerts` theo thời gian thực:
 
 | # | Thay đổi | Alert nào firing | Thời gian từ lúc đổi → firing | Panel nào phản ánh rõ nhất |
 |---|---|---|---|---|
-| A | `MOCK_ERROR_RATE=0.2` | `AgentHighErrorRate` (`for: 1m`) | `[TODO]` | Golden Signals → Error rate; Req/s theo status (`503`) |
-| B | `MOCK_SLOW_RATE=0.3` | `AgentHighLatencyP95` (`for: 2m`) | `[TODO]` | Golden Signals → p95; Latency & Traffic (p50/p95/p99) |
-| C | `LLM_MODEL=mock-llm-large` | `LLMCostBurnRateHigh` (`for: 2m`) | `[TODO]` | LLM → Cost USD/giờ, LLM p95 |
-| D | `docker pause` 1 instance agent | `AgentInstanceDown` (`for: 30s`) | `[TODO]` | Golden Signals → Instances up (lưu ý: lỗi 504 xảy ra ở Nginx nên không hiện trên metric Error rate của agent) |
+| A | `MOCK_ERROR_RATE=0.2` | `AgentHighErrorRate` (`for: 1m`, critical) | **76.9s** (pending từ `16.1s` → firing ở `76.9s`) | Golden Signals → Error rate; Req/s theo status (`503`) |
+| C | `LLM_MODEL=mock-llm-large` | `LLMCostBurnRateHigh` (`for: 2m`, warning) | **~165s** (pending từ `43.6s` → firing với tốc độ đốt tiền `$10.55/giờ > $2/giờ`) | LLM → Cost USD/giờ, LLM p95 |
+| D | `docker pause k5-day14-observability-agent-2` | `AgentInstanceDown` (`for: 30s`, critical) | **43.6s** (pending từ `16.1s` → firing ở `43.6s`, `up{instance="172.18.0.8:8000"} == 0`) | Golden Signals → Instances up giảm từ `2 → 1` |
 | E | `AGENT_VERSION=v1` | **Không có alert nào firing** | N/A | LLM → Retrieval hit ratio giảm về 0, tokens/s giảm, bảng version đổi sang `v1` |
+
+*(Trong ảnh [screenshots/prometheus-alert-firing.png](screenshots/prometheus-alert-firing.png) ghi nhận đồng thời 2 alert `AgentInstanceDown` và `LLMCostBurnRateHigh` cùng ở trạng thái **FIRING**.)*
 
 **Thí nghiệm E không làm alert nào firing. Bạn sẽ phát hiện loại sự cố này trong production bằng cách nào?**
 Alert hạ tầng (Prometheus) chỉ giám sát tính sẵn sàng, độ trễ, lỗi HTTP và chi phí — chúng hoàn toàn "mù" trước lỗi suy giảm chất lượng câu trả lời (v1 vẫn trả HTTP 200 rất nhanh và rẻ hơn). Để phát hiện sự cố chất lượng trong production cần kết hợp:
@@ -135,29 +139,43 @@ Alert hạ tầng (Prometheus) chỉ giám sát tính sẵn sàng, độ trễ, 
 
 ### 4.3 Debug bằng trace (Exercise 7.5)
 
-> **[TODO — lấy từ Jaeger UI (`http://localhost:16686`) và `docker compose -p k5-day14-observability logs agent | grep <trace_id>`]**
+Trace chậm nhất tìm được từ Jaeger (`observable-agent`, đối chiếu trực tiếp với JSON log):
 
-- `trace_id`: `[TODO]`
-- Tổng thời gian: `[TODO] ms`
-- Span chiếm nhiều thời gian nhất: `[TODO, vd: chat mock-llm-small]` (`[TODO] ms`, `[TODO]%`)
-- Dòng log tương ứng (grep theo `trace_id`):
+- `trace_id`: `6753b98a9ccb80759977fb1629b607a8`
+- Tổng thời gian: **`1714.7 ms`** (`1.7s` trên giao diện Jaeger; root span `POST /ask`: `1715.5 ms`)
+- Span chiếm nhiều thời gian nhất: **`chat mock-llm-small`** (**`1695.5 ms`**, chiếm **`98.9%`** tổng thời gian request; trong khi `agent.retrieve_context` chỉ mất **`16.5 ms`** ≈ `1.0%` → chứng tỏ điểm nghẽn đến từ tail latency của LLM upstream chứ không phải code FastAPI hay retrieval)
+- Dòng log JSON tương ứng (grep từ `docker compose -p k5-day14-observability logs agent` theo `trace_id`):
 
 ```json
-{"TODO": "dán 1 dòng log JSON thật từ docker compose -p k5-day14-observability logs agent có cùng trace_id"}
+{"ts": "2026-11-26T12:24:14.543365+00:00", "level": "INFO", "service": "observable-agent", "instance": "c8b8ef1652a1", "event": "llm_call", "trace_id": "6753b98a9ccb80759977fb1629b607a8", "span_id": "3206de73a2e599cb", "request_id": "e2f5717121bf", "model": "mock-llm-small", "agent_version": "v2", "input_tokens": 83, "output_tokens": 44, "cost_usd": 3.9e-05, "llm_ms": 1695.5}
+{"ts": "2026-11-26T12:24:14.544103+00:00", "level": "INFO", "service": "observable-agent", "instance": "c8b8ef1652a1", "event": "http_request", "trace_id": "6753b98a9ccb80759977fb1629b607a8", "span_id": "3206de73a2e599cb", "request_id": "e2f5717121bf", "method": "POST", "route": "/ask", "status": 200, "ms": 1714.7}
+```
+
+- Trace lỗi bổ sung (`screenshots/jaeger-error-trace.png`): `trace_id = 2c216c3b745c54a49fcc6a3eedb68361` (`92.2 ms`, HTTP `503`):
+
+```json
+{"ts": "2026-11-26T12:20:16.809188+00:00", "level": "INFO", "service": "observable-agent", "instance": "c8b8ef1652a1", "event": "llm_error", "trace_id": "2c216c3b745c54a49fcc6a3eedb68361", "span_id": "0ef6cd60f939cd34", "request_id": "d5a3f5054c32", "error": "Upstream LLM error: 503 Service Unavailable (mock)"}
 ```
 
 ---
 
 ## 5. Benchmark scaling (production, Locust headless, 100 users, 2 phút)
 
-> **[TODO — chạy 2 lệnh Locust headless ở CP8 rồi điền số khớp 100% với `benchmark-results/scale_1_stats.csv` và `benchmark-results/scale_3_stats.csv`]**
+Nguồn dữ liệu: `benchmark-results/scale_1_stats.csv` và `benchmark-results/scale_3_stats.csv` (dòng `Aggregated` và chi tiết `POST /ask`):
 
-| Số instance | RPS | p50 (ms) | p95 (ms) | p99 (ms) | Failures |
-|---|---|---|---|---|---|
-| 1 | `[TODO]` | `[TODO]` | `[TODO]` | `[TODO]` | `[TODO]` |
-| 3 | `[TODO]` | `[TODO]` | `[TODO]` | `[TODO]` | `[TODO]` |
+| Số instance | Endpoint | Total Reqs | RPS | p50 (ms) | p95 (ms) | p99 (ms) | Failures |
+|---|---|---|---|---|---|---|---|
+| 1 (`scale_1`) | `Aggregated` | 7,819 | 65.72 | 190 | 310 | 1700 | 67 (0.86%) |
+| 1 (`scale_1`) | `POST /ask` | 7,141 | 60.02 | 200 | 320 | 1700 | 67 (0.94%) |
+| 3 (`scale_3`) | `Aggregated` | 7,771 | 65.17 | 200 | 380 | 1700 | 73 (0.94%) |
+| 3 (`scale_3`) | `POST /ask` | 7,027 | 58.93 | 200 | 430 | 1700 | 73 (1.04%) |
 
-**Giải thích kết quả:** `[TODO — đối chiếu sau khi chạy: kiểm tra xem scale từ 1 → 3 instance có giúp tăng RPS / giảm saturation hàng đợi hay không, và nhận xét nút thắt độ trễ cơ bản nằm ở đâu (thường là thời gian gọi LLM upstream trong panel LLM latency chứ không phải CPU của FastAPI)]`
+**Giải thích kết quả:**
+- Scale số container agent lên 3 **không làm giảm p50 (`200 ms`), p95 (`320 → 430 ms`) hay p99 (`1700 ms`)**, và tổng RPS giữ nguyên quanh **~65 req/s** (~59–60 req/s cho `/ask`).
+- **Nút thắt nằm ở đâu?**
+  1. **I/O-bound từ LLM upstream:** Theo trace Jaeger ở mục 4.3, **`chat mock-llm-small` chiếm ~98.9% thời gian xử lý** (nền ~150–180 ms và 3% tail latency ~1700 ms), hoàn toàn là thời gian chờ bất đồng bộ (`asyncio.sleep`), không tiêu tốn CPU của FastAPI. Do đó thêm container agent không thể làm LLM trả lời nhanh hơn.
+  2. **Tải sinh ra bởi 100 user có `wait_time` cố định** trong `locustfile.py` (mỗi user chờ giữa các request), nên lưu lượng đầu vào tối đa ở 100 users chỉ quanh ~65 req/s — mức mà 1–2 instance FastAPI async đã xử lý dư sức mà chưa bão hoà CPU; thậm chí trên cùng một máy laptop chạy 3 container có giới hạn tài nguyên (`0.5 CPU` mỗi container) còn gây thêm một chút context-switching nhẹ làm p95 dao động từ `320 ms` lên `430 ms`.
+  3. **Tỉ lệ Failures (~0.94%–1.04%)** khớp đúng với `MOCK_ERROR_RATE=0.01` (lỗi `503` từ mock LLM upstream) chứ không phải lỗi sập container. Muốn cải thiện p95/p99 thực sự cần tối ưu phía LLM (streaming, semantic caching, retry/fallback model) thay vì chỉ scale ngang app server.
 
 ---
 

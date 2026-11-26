@@ -394,9 +394,9 @@ Chạy đầy đủ `python check_production_ready.py` trong môi trường POSI
 1. **Part 6 (`06-lab-complete/`):**
    - **Hỏi gì:** Nhờ AI (Antigravity / Gemini) rà soát các tiêu chí trong `check_production_ready.py` và hỗ trợ triển khai các file khung TODO (`app/config.py`, `app/redis_client.py`, `app/auth.py`, `app/rate_limiter.py`, `app/cost_guard.py`, `app/main.py`, `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`, `railway.toml`, `render.yaml`).
    - **Nhận gì:** Mã nguồn hoàn chỉnh tuân thủ 12-Factor, sliding window rate limit bằng Redis sorted set, cost guard dùng `INCRBYFLOAT` + TTL, JSON log formatter, multi-stage Dockerfile chạy non-root user với `exec uvicorn` làm PID 1.
-   - **Tự kiểm tra & sửa:** Đã chạy `check_production_ready.py --static-only` (28/28 ✅) và kiểm thử runtime toàn bộ endpoint/stateless/cost guard/readiness 503 (38/38 ✅), đồng thời kiểm tra lại bằng bản đầy đủ với Docker + WSL2 trên máy.
+   - **Tự kiểm tra & sửa:** Đã chạy đầy đủ `python check_production_ready.py` trong môi trường POSIX + Docker đạt **`PASS 12/12` (43/43 checks)** (image `238 MB < 500 MB`, `SIGTERM` exit code `0`, `docker stop` `1.0s`).
 
 2. **Part 1–5 (`MISSION_ANSWERS.md`) và Part 7 (`BENCHMARK_REPORT.md`):**
-   - **Hỏi gì:** Nhờ AI hỗ trợ chạy tự động các thí nghiệm local (Part 1, Part 4, Part 5 develop, Part 7 load test & eval), bổ sung metric `agent_question_length_chars` (Exercise 7.1), cập nhật `KNOWLEDGE_BASE` cho 2 câu sai (`security-02`, `scaling-03`), viết workflow CI `.github/workflows/eval.yml`, và tổng hợp cấu trúc báo cáo.
-   - **Nhận gì:** Các báo cáo JSON thực tế trong `reports/`, bản mẫu phân tích đối chiếu khớp từng số liệu JSON, và các mục `[TODO]` đánh dấu rõ phần cần tự chạy Docker/Cloud trên máy thật.
-   - **Tự kiểm tra & sửa:** Kiểm tra đối chiếu trực tiếp toàn bộ con số trong `BENCHMARK_REPORT.md` với các file `reports/*.json`, đảm bảo không có số đo bịa đặt, không commit `.env` hay secret.
+   - **Hỏi gì:** Nhờ AI hỗ trợ chạy thực nghiệm local và Docker (CP1, CP2, CP3, CP4, CP7, CP8), bổ sung metric `agent_question_length_chars` (Exercise 7.1), cập nhật `KNOWLEDGE_BASE` cho 2 câu sai (`security-02`, `scaling-03`), viết workflow CI `.github/workflows/eval.yml`, và tổng hợp báo cáo.
+   - **Nhận gì:** Các báo cáo JSON thực tế trong `reports/`, CSV Locust trong `benchmark-results/`, 4 ảnh chụp Grafana/Jaeger/Prometheus trong `screenshots/` và phân tích đối chiếu khớp từng số liệu.
+   - **Tự kiểm tra & sửa:** Đã đối chiếu trực tiếp toàn bộ con số trong `BENCHMARK_REPORT.md` với các file `reports/*.json` và `benchmark-results/*.csv`, dọn sạch toàn bộ stack Docker sau khi chạy, đảm bảo không commit `.env` hay secret.
